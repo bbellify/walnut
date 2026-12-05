@@ -9,7 +9,6 @@ import {
   getNextBlockData,
   getLatestBlocksData
 } from '../../routes/dashboard/data';
-import { clearCache } from '../../util';
 
 export default class BlockSubscriber {
   private socket: Subscriber;
@@ -48,12 +47,11 @@ export default class BlockSubscriber {
     console.log('New Block Hash Received at: ', date);
     console.log('New Block Hash Received:', blockHash);
 
-    // Everything below is recomputed for the new tip, which also refills the
-    // section cache for subsequent page loads.
-    clearCache();
+    // Everything below is loaded fresh for the new tip (bypassing the cache),
+    // which also updates the section cache for subsequent page loads.
 
     // summary
-    const summaryData = await getSummaryData();
+    const summaryData = await getSummaryData(true);
     SSE.sendUpdate({
       update: {
         type: 'summary',
@@ -62,7 +60,7 @@ export default class BlockSubscriber {
       }
     });
     // fees
-    const feeData = await getFeeData();
+    const feeData = await getFeeData(true);
     SSE.sendUpdate({
       update: {
         type: 'fees',
@@ -71,7 +69,7 @@ export default class BlockSubscriber {
       }
     });
     // mining
-    const miningData = await getMiningData();
+    const miningData = await getMiningData(true);
     SSE.sendUpdate({
       update: {
         type: 'mining',
@@ -80,7 +78,7 @@ export default class BlockSubscriber {
       }
     });
     // mempool
-    const mempoolData = await getMempoolData();
+    const mempoolData = await getMempoolData(true);
     SSE.sendUpdate({
       update: {
         type: 'mempool',
@@ -89,7 +87,7 @@ export default class BlockSubscriber {
       }
     });
     // difficulty
-    const difficultyData = await getDifficultyData();
+    const difficultyData = await getDifficultyData(true);
     SSE.sendUpdate({
       update: {
         type: 'difficulty',
@@ -98,7 +96,7 @@ export default class BlockSubscriber {
       }
     });
     // next block
-    const nextBlockData = await getNextBlockData();
+    const nextBlockData = await getNextBlockData(true);
     SSE.sendUpdate({
       update: {
         type: 'nextblock',
@@ -107,7 +105,7 @@ export default class BlockSubscriber {
       }
     });
     // latest blocks
-    const latestBlocksData = await getLatestBlocksData();
+    const latestBlocksData = await getLatestBlocksData(true);
     SSE.sendUpdate({
       update: {
         type: 'latestblocks',

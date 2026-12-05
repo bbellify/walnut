@@ -22,6 +22,10 @@ const PORT = process.env.RPC_PORT ? parseInt(process.env.RPC_PORT) : 8332;
 const COOKIE_PATH = process.env.PATH_TO_COOKIE as string;
 
 const BLOCK_CACHE_SIZE = 16;
+// Every RPC call must settle: a request bitcoind never answers would otherwise
+// hang its caller (and anything cached on it) forever. Kept below the client's
+// 20s request timeout so a stall surfaces as an error the browser receives.
+const RPC_TIMEOUT_MS = 15000;
 
 class RPCClient {
   private url: string;
@@ -62,7 +66,8 @@ class RPCClient {
         id: 'rpc-client',
         method: method,
         params: params
-      })
+      }),
+      signal: AbortSignal.timeout(RPC_TIMEOUT_MS)
     });
 
     if (!response.ok) {

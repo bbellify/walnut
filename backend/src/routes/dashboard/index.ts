@@ -12,8 +12,17 @@ import {
   getLatestBlocksData
 } from './data';
 import { CGPriceData, SystemStatus } from '../../services/rpc/types';
+import { onBackgroundRefresh } from '../../util';
 
 const router: Router = express.Router();
+
+// When a stale section is served and then refreshed in the background, push
+// the new data to open dashboards (cache keys match the section types).
+onBackgroundRefresh((type, data) =>
+  SSE.sendUpdate({
+    update: { type, data, timestamp: new Date().toISOString() }
+  })
+);
 
 // A section's refresh button passes ?fresh=true to bypass the cache.
 const isFresh = (req: Request) => req.query.fresh === 'true';
