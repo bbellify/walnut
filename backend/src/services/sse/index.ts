@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import type { RpcHealth } from '../rpc/health';
 
 // How often to send a heartbeat to every client. Keeps intermediaries (NAT,
 // proxies, Brave's background-tab throttler) from timing out an idle stream,
@@ -41,7 +42,7 @@ class SSEManager {
     return clientId;
   }
 
-  public sendUpdate<T>(data: SSEUpdate<T>) {
+  public sendUpdate<T>(data: SSEMessage<T>) {
     const payload = `data: ${JSON.stringify(data)}\n\n`;
     for (const clientId in this.clients) {
       this.writeToClient(clientId, payload);
@@ -52,7 +53,7 @@ class SSEManager {
     return Object.keys(this.clients).length > 0;
   }
 
-  public sendUpdateToClient<T>(clientId: string, data: SSEUpdate<T>) {
+  public sendUpdateToClient<T>(clientId: string, data: SSEMessage<T>) {
     this.writeToClient(clientId, `data: ${JSON.stringify(data)}\n\n`);
   }
 
@@ -115,5 +116,9 @@ type SSEUpdate<T> = {
     timestamp: string;
   };
 };
+
+// Health travels separately from section updates: the client feeds every
+// `update` into its dashboard state, which has no slot for it.
+type SSEMessage<T> = SSEUpdate<T> | { health: RpcHealth };
 
 export default new SSEManager();

@@ -106,7 +106,7 @@ export default defineComponent({
 <style scoped lang="css">
 section {
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.8);
-  margin: 0 1rem 2rem 0;
+  margin: 0 0 2rem 0;
   font-size: 1.4rem;
   background-color: var(--section-gray);
   color: var(--text-gray);

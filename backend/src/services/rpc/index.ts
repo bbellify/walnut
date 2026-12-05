@@ -14,6 +14,7 @@ import {
   Difficulty,
   BlockTemplate
 } from './types';
+import { recordRpcSuccess, recordRpcFailure } from './health';
 
 dotenv.config();
 
@@ -73,10 +74,23 @@ class RPCClient {
     });
   }
 
+  // Every bitcoind call goes through here, so it's also where reachability is
+  // recorded for the dashboard's connection indicator.
   private async makeRequest<T>(
     method: string,
     params: unknown[] = []
   ): Promise<T> {
+    try {
+      const result = await this.request<T>(method, params);
+      recordRpcSuccess();
+      return result;
+    } catch (error) {
+      recordRpcFailure(error as Error);
+      throw error;
+    }
+  }
+
+  private async request<T>(method: string, params: unknown[]): Promise<T> {
     let response = await this.post(method, params);
     if (response.status === 401) {
       await response.text().catch(() => '');

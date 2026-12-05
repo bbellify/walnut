@@ -2,8 +2,15 @@ import { ref, onMounted, onUnmounted } from "vue"
 import { API_URL } from "../config/api"
 import { DASHBOARD, STREAM } from "./dashboard.api"
 
+// connecting: first attempt (or a tab-focus reconnect) in progress
+// open: the server has accepted the stream
+// reconnecting: the stream failed or went silent; retrying with backoff
+// closed: deliberately disconnected
+export type StreamStatus = "connecting" | "open" | "reconnecting" | "closed"
+
 class SSEService {
   eventSource: EventSource | null = null
+  readonly status = ref<StreamStatus>("closed")
   private listeners: Map<string, ((data: any) => void)[]> = new Map()
   private retryCount = 0
   private readonly baseDelay = 1000
@@ -23,6 +30,8 @@ class SSEService {
     // Tear down any existing connection/timers before opening a new one.
     this.cleanup()
     this.manualClose = false
+    // While retrying after a failure, stay "reconnecting" until one succeeds.
+    if (this.status.value !== "reconnecting") this.status.value = "connecting"
 
     this.eventSource = new EventSource(this.url)
 
@@ -43,6 +52,7 @@ class SSEService {
 
     this.eventSource.onopen = () => {
       console.log("SSE opened")
+      this.status.value = "open"
       this.retryCount = 0 // Reset retry count on successful connection
       this.recordActivity()
     }
@@ -56,11 +66,8 @@ class SSEService {
   disconnect() {
     this.manualClose = true
     this.cleanup()
+    this.status.value = "closed"
     console.log("SSE closed")
-  }
-
-  get isOpen() {
-    return !!this.eventSource && this.eventSource.readyState === EventSource.OPEN
   }
 
   // Reset the watchdog every time we hear from the server. If the timer ever
@@ -79,6 +86,7 @@ class SSEService {
   private scheduleReconnect() {
     if (this.manualClose) return
     if (this.reconnectTimer) return // a reconnect is already pending
+    this.status.value = "reconnecting"
 
     this.closeEventSource()
     if (this.watchdogTimer) {
@@ -146,54 +154,45 @@ class SSEService {
 const dashboardSSE = new SSEService((API_URL ?? "") + DASHBOARD + STREAM)
 let dashboardSSECount = 0
 
-export function useDashboardSSE() {
-  const isConnected = ref(false)
-
-  const updateConnectionStatus = () => {
-    isConnected.value = dashboardSSE.isOpen
-  }
-
-  // After a background-tab freeze or a laptop sleep, the EventSource is often
-  // stuck reporting OPEN while the underlying connection is dead. Reconnect
-  // unconditionally on regaining focus rather than trusting readyState.
-  const handleVisibilityChange = () => {
-    if (!document.hidden) {
-      console.log("Tab visible again - reconnecting SSE")
-      dashboardSSE.connect()
-      updateConnectionStatus()
-    }
-  }
-
-  const handleOnline = () => {
-    console.log("Network online - reconnecting SSE")
+// After a background-tab freeze or a laptop sleep, the EventSource is often
+// stuck reporting OPEN while the underlying connection is dead. Reconnect
+// unconditionally on regaining focus rather than trusting readyState.
+function handleVisibilityChange() {
+  if (!document.hidden) {
+    console.log("Tab visible again - reconnecting SSE")
     dashboardSSE.connect()
-    updateConnectionStatus()
   }
+}
 
+function handleOnline() {
+  console.log("Network online - reconnecting SSE")
+  dashboardSSE.connect()
+}
+
+// Shared by every component that uses the stream (the dashboard and the
+// header's connection indicator): the first to mount opens the one connection
+// and its reconnect listeners, the last to unmount closes them.
+export function useDashboardSSE() {
   onMounted(() => {
     if (dashboardSSECount === 0) {
       dashboardSSE.connect()
-      updateConnectionStatus()
+      document.addEventListener("visibilitychange", handleVisibilityChange)
+      window.addEventListener("online", handleOnline)
     }
     dashboardSSECount++
-
-    document.addEventListener("visibilitychange", handleVisibilityChange)
-    window.addEventListener("online", handleOnline)
   })
 
   onUnmounted(() => {
     dashboardSSECount--
     if (dashboardSSECount === 0) {
       dashboardSSE.disconnect()
-      updateConnectionStatus()
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+      window.removeEventListener("online", handleOnline)
     }
-
-    document.removeEventListener("visibilitychange", handleVisibilityChange)
-    window.removeEventListener("online", handleOnline)
   })
 
   return {
     subscribe: dashboardSSE.subscribe.bind(dashboardSSE),
-    isConnected
+    status: dashboardSSE.status
   }
 }

@@ -127,5 +127,6 @@ export default defineComponent({
 .main {
   display: flex;
   flex-wrap: wrap;
+  column-gap: 1rem;
 }
 </style>

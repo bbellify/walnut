@@ -1,5 +1,6 @@
 import SSE from '../sse';
 import RPCClient from '../rpc';
+import { getRpcHealth, onRpcHealthChange } from '../rpc/health';
 import {
   loadSummaryData,
   loadPriceData,
@@ -153,6 +154,7 @@ export async function onNewBlock(): Promise<void> {
 // sections the minute timer skipped while nobody was connected are refreshed
 // (and pushed) if they're more than a minute old.
 export function onClientConnected(clientId: string) {
+  SSE.sendUpdateToClient(clientId, { health: getRpcHealth() });
   for (const [type, { data }] of values) push(type, data, clientId);
   for (const type of LIVE_SECTIONS) {
     const entry = values.get(type);
@@ -173,6 +175,9 @@ async function everyMinute() {
 }
 
 export function startDashboard() {
+  // Open dashboards learn when bitcoind stops (or starts) answering.
+  onRpcHealthChange((health) => SSE.sendUpdate({ health }));
+
   // Load everything at once. Sections that fail keep retrying in the
   // background, so after a reboot the dashboard fills in as bitcoind comes up.
   RPCClient.getbestblockhash().then(
