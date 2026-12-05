@@ -59,7 +59,8 @@ export default defineComponent({
         refresh.value = false
       }, 500)
 
-      dashboardApi.value.get(DASHBOARD + url).then((res) => {
+      // fresh: bypass the server cache so a manual refresh always refetches
+      dashboardApi.value.get(DASHBOARD + url, { fresh: true }).then((res) => {
         if (res.status === 200) {
           state.updateDashboard(res)
         } else {

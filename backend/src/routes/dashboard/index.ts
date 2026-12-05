@@ -15,14 +15,43 @@ import { CGPriceData, SystemStatus } from '../../services/rpc/types';
 
 const router: Router = express.Router();
 
-router.get('/stream', (req, res) => {
-  // const clientId = SSE.init(req, res);
-  SSE.init(req, res);
+// A section's refresh button passes ?fresh=true to bypass the cache.
+const isFresh = (req: Request) => req.query.fresh === 'true';
+
+// Pushed to every browser when it connects or reconnects, so data missed while
+// disconnected (sleep, background tab, network blip) is caught up immediately.
+const snapshot = {
+  summary: getSummaryData,
+  price: getPriceData,
+  systemStatus: getSystemStatusData,
+  fees: getFeeData,
+  mining: getMiningData,
+  mempool: getMempoolData,
+  difficulty: getDifficultyData,
+  nextblock: getNextBlockData,
+  latestblocks: getLatestBlocksData
+};
+
+router.get('/stream', async (req, res) => {
+  const clientId = String(SSE.init(req, res));
+  // Sequential (served from cache when warm) to stay gentle on the node.
+  for (const [type, get] of Object.entries(snapshot)) {
+    try {
+      const data = await get();
+      if (data) {
+        SSE.sendUpdateToClient(clientId, {
+          update: { type, data, timestamp: new Date().toISOString() }
+        });
+      }
+    } catch {
+      // Skip a failed section; the next push or a refresh will fill it.
+    }
+  }
 });
 
-router.get('/summary', async (_req: Request, res: Response) => {
+router.get('/summary', async (req: Request, res: Response) => {
   try {
-    const summary = await getSummaryData();
+    const summary = await getSummaryData(isFresh(req));
     res.json({
       status: 200,
       message: 'get summary successful',
@@ -39,10 +68,10 @@ router.get('/summary', async (_req: Request, res: Response) => {
   }
 });
 
-router.get('/price', async (_req: Request, res: Response) => {
+router.get('/price', async (req: Request, res: Response) => {
   try {
-    const priceData = await getPriceData();
-    if (Object.entries(priceData).length) {
+    const priceData = await getPriceData(isFresh(req));
+    if (priceData) {
       res.json({
         status: 200,
         message: 'get price successful',
@@ -67,9 +96,9 @@ router.get('/price', async (_req: Request, res: Response) => {
 });
 
 setInterval(async () => {
-  const priceData = await getPriceData();
-  if (Object.entries(priceData).length) {
-    SSE.sendUpdate<CGPriceData | object>({
+  const priceData = await getPriceData(true);
+  if (priceData) {
+    SSE.sendUpdate<CGPriceData>({
       update: {
         type: 'price',
         data: priceData,
@@ -108,9 +137,9 @@ setInterval(async () => {
   });
 }, 60000); // 1 min
 
-router.get('/fees', async (_req: Request, res: Response) => {
+router.get('/fees', async (req: Request, res: Response) => {
   try {
-    const feeData = await getFeeData();
+    const feeData = await getFeeData(isFresh(req));
     res.json({
       status: 200,
       message: 'get fees successful',
@@ -127,9 +156,9 @@ router.get('/fees', async (_req: Request, res: Response) => {
   }
 });
 
-router.get('/mining', async (_req: Request, res: Response) => {
+router.get('/mining', async (req: Request, res: Response) => {
   try {
-    const miningData = await getMiningData();
+    const miningData = await getMiningData(isFresh(req));
     res.json({
       status: 200,
       message: 'get mining successful',
@@ -146,9 +175,9 @@ router.get('/mining', async (_req: Request, res: Response) => {
   }
 });
 
-router.get('/mempool', async (_req: Request, res: Response) => {
+router.get('/mempool', async (req: Request, res: Response) => {
   try {
-    const mempoolData = await getMempoolData();
+    const mempoolData = await getMempoolData(isFresh(req));
     res.json({
       status: 200,
       message: 'get mempool successful',
@@ -165,9 +194,9 @@ router.get('/mempool', async (_req: Request, res: Response) => {
   }
 });
 
-router.get('/difficulty', async (_req: Request, res: Response) => {
+router.get('/difficulty', async (req: Request, res: Response) => {
   try {
-    const difficultyData = await getDifficultyData();
+    const difficultyData = await getDifficultyData(isFresh(req));
     res.json({
       status: 200,
       message: 'get difficulty successful',
@@ -184,9 +213,9 @@ router.get('/difficulty', async (_req: Request, res: Response) => {
   }
 });
 
-router.get('/nextblock', async (_req: Request, res: Response) => {
+router.get('/nextblock', async (req: Request, res: Response) => {
   try {
-    const nextBlockData = await getNextBlockData();
+    const nextBlockData = await getNextBlockData(isFresh(req));
     res.json({
       status: 200,
       message: 'get next block successful',
@@ -203,9 +232,9 @@ router.get('/nextblock', async (_req: Request, res: Response) => {
   }
 });
 
-router.get('/latestblocks', async (_req: Request, res: Response) => {
+router.get('/latestblocks', async (req: Request, res: Response) => {
   try {
-    const latestBlocksData = await getLatestBlocksData();
+    const latestBlocksData = await getLatestBlocksData(isFresh(req));
     res.json({
       status: 200,
       message: 'get latest blocks successful',

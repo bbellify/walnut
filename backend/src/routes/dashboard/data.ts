@@ -20,7 +20,8 @@ dotenv.config();
 //
 // Summary section
 //
-export const getSummaryData = () => cached('summary', loadSummaryData);
+export const getSummaryData = (fresh = false) =>
+  cached('summary', loadSummaryData, fresh);
 async function loadSummaryData() {
   const blockchainInfo = await RPCClient.getblockchaininfo();
   const networkInfo = await RPCClient.getnetworkinfo();
@@ -60,7 +61,19 @@ const localeOptions: Intl.DateTimeFormatOptions = {
   day: 'numeric'
 };
 
-export async function getPriceData(): Promise<CGPriceData | object> {
+// Last successful CoinGecko result. Only the 10-minute timer and manual
+// refreshes (fresh = true) call the API; page loads and SSE reconnects reuse
+// this, and a failed fetch keeps the previous price instead of blanking it.
+let lastPrice: CGPriceData | null = null;
+
+export async function getPriceData(fresh = false) {
+  if (fresh || !lastPrice) {
+    lastPrice = (await fetchPriceData()) ?? lastPrice;
+  }
+  return lastPrice;
+}
+
+async function fetchPriceData(): Promise<CGPriceData | null> {
   return fetch(COIN_GECKO_API_URL, options)
     .then(async (res) => {
       const response = (await res.json()) as { market_data: CGMarketData };
@@ -69,11 +82,11 @@ export async function getPriceData(): Promise<CGPriceData | object> {
         const priceData = toPriceData(marketData);
         return priceData;
       }
-      return {};
+      return null;
     })
     .catch((err) => {
       console.error(err);
-      return {};
+      return null;
     });
 }
 
@@ -180,7 +193,7 @@ export function celciusToFahrenheit(c: number): number {
 //
 // Fees section
 //
-export const getFeeData = () => cached('fees', loadFeeData);
+export const getFeeData = (fresh = false) => cached('fees', loadFeeData, fresh);
 async function loadFeeData() {
   const { feerate: immediate } = await RPCClient.estimatesmartfee(1);
   const { feerate: hour } = await RPCClient.estimatesmartfee(6);
@@ -207,7 +220,8 @@ function convertToSatPerByte(feeRateInBTCPerKB: number) {
 //
 // Mining section
 //
-export const getMiningData = () => cached('mining', loadMiningData);
+export const getMiningData = (fresh = false) =>
+  cached('mining', loadMiningData, fresh);
 async function loadMiningData() {
   const blockCount = await RPCClient.getblockcount();
   const currentBlockHash = await RPCClient.getblockhash(blockCount);
@@ -297,7 +311,8 @@ function convertHtoEH(hashRateH: number): number {
 //
 // Mempool section
 //
-export const getMempoolData = () => cached('mempool', loadMempoolData);
+export const getMempoolData = (fresh = false) =>
+  cached('mempool', loadMempoolData, fresh);
 async function loadMempoolData() {
   const mempoolInfo = await RPCClient.getmempoolinfo();
 
@@ -337,7 +352,8 @@ function toMempool(mempool: MempoolInfo, estimatedBlocks: number) {
 const maxAdjustmentFactor = 4;
 const blocksPerRetarget = 2016;
 const secondsPerBlock = 600;
-export const getDifficultyData = () => cached('difficulty', loadDifficultyData);
+export const getDifficultyData = (fresh = false) =>
+  cached('difficulty', loadDifficultyData, fresh);
 async function loadDifficultyData() {
   const difficulty = await RPCClient.getdifficulty();
   const blockCount = await RPCClient.getblockcount();
@@ -451,7 +467,8 @@ function formatScientificNotation(number: number): string {
 //
 // Next Block section
 //
-export const getNextBlockData = () => cached('nextblock', loadNextBlockData);
+export const getNextBlockData = (fresh = false) =>
+  cached('nextblock', loadNextBlockData, fresh);
 async function loadNextBlockData() {
   const blockTemplate = await RPCClient.getblocktemplate([
     'segwit',
@@ -503,8 +520,8 @@ function convertSatoshisToBTC(sats: number): number {
 // Latest Blocks section
 //
 const MAX_BLOCK_WEIGHT = 4000000;
-export const getLatestBlocksData = () =>
-  cached('latestblocks', loadLatestBlocksData);
+export const getLatestBlocksData = (fresh = false) =>
+  cached('latestblocks', loadLatestBlocksData, fresh);
 async function loadLatestBlocksData() {
   const blocksToGet = 7;
   let height = await RPCClient.getblockcount();

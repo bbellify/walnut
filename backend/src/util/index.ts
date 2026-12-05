@@ -7,9 +7,15 @@ const CACHE_TTL_MS = 30000;
 type Entry = { value: Promise<unknown>; expires: number };
 const entries = new Map<string, Entry>();
 
-export function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+// `fresh` skips any cached value (e.g. a manual section refresh) and replaces
+// it with the new result.
+export function cached<T>(
+  key: string,
+  load: () => Promise<T>,
+  fresh = false
+): Promise<T> {
   const hit = entries.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value as Promise<T>;
+  if (!fresh && hit && hit.expires > Date.now()) return hit.value as Promise<T>;
 
   const entry = { value: load(), expires: Date.now() + CACHE_TTL_MS };
   entries.set(key, entry);
