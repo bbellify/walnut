@@ -9,6 +9,7 @@ import {
   getNextBlockData,
   getLatestBlocksData
 } from '../../routes/dashboard/data';
+import { clearCache } from '../../util';
 
 export default class BlockSubscriber {
   private socket: Subscriber;
@@ -38,6 +39,10 @@ export default class BlockSubscriber {
     const date = new Date().toLocaleString();
     console.log('New Block Hash Received at: ', date);
     console.log('New Block Hash Received:', blockHash);
+
+    // Everything below is recomputed for the new tip, which also refills the
+    // section cache for subsequent page loads.
+    clearCache();
 
     // summary
     const summaryData = await getSummaryData();

@@ -21,9 +21,12 @@ const HOST = 'localhost';
 const PORT = process.env.RPC_PORT ? parseInt(process.env.RPC_PORT) : 8332;
 const COOKIE_PATH = process.env.PATH_TO_COOKIE as string;
 
+const BLOCK_CACHE_SIZE = 16;
+
 class RPCClient {
   private url: string;
   private cookie: string;
+  private blockCache = new Map<string, Promise<Block>>();
 
   constructor(
     host: string = 'localhost',
@@ -98,8 +101,21 @@ class RPCClient {
   }
 
   // no support for verbosity argument yet
+  // Blocks are immutable by hash, so recent ones are kept in memory. The
+  // sections overlap on the same ~12 recent blocks; this turns ~20 getblock
+  // calls per new block into 1-2.
   public async getblock(hash: string): Promise<Block> {
-    return this.makeRequest('getblock', [hash]);
+    let block = this.blockCache.get(hash);
+    if (!block) {
+      block = this.makeRequest<Block>('getblock', [hash]);
+      this.blockCache.set(hash, block);
+      block.catch(() => this.blockCache.delete(hash));
+      if (this.blockCache.size > BLOCK_CACHE_SIZE) {
+        // Maps iterate in insertion order, so the first key is the oldest.
+        this.blockCache.delete(this.blockCache.keys().next().value as string);
+      }
+    }
+    return block;
   }
 
   public async getmempoolinfo(): Promise<MempoolInfo> {

@@ -1,6 +1,7 @@
 import fetch from 'node-fetch';
 import dotenv from 'dotenv';
 import RPCClient from '../../services/rpc';
+import { cached } from '../../util';
 import { Transaction } from 'bitcoinjs-lib';
 import { cpuTemperature, mem, currentLoad, time } from 'systeminformation';
 
@@ -19,7 +20,8 @@ dotenv.config();
 //
 // Summary section
 //
-export async function getSummaryData() {
+export const getSummaryData = () => cached('summary', loadSummaryData);
+async function loadSummaryData() {
   const blockchainInfo = await RPCClient.getblockchaininfo();
   const networkInfo = await RPCClient.getnetworkinfo();
   return toSummary(blockchainInfo, networkInfo);
@@ -178,7 +180,8 @@ export function celciusToFahrenheit(c: number): number {
 //
 // Fees section
 //
-export async function getFeeData() {
+export const getFeeData = () => cached('fees', loadFeeData);
+async function loadFeeData() {
   const { feerate: immediate } = await RPCClient.estimatesmartfee(1);
   const { feerate: hour } = await RPCClient.estimatesmartfee(6);
   const { feerate: day } = await RPCClient.estimatesmartfee(144);
@@ -204,7 +207,8 @@ function convertToSatPerByte(feeRateInBTCPerKB: number) {
 //
 // Mining section
 //
-export async function getMiningData() {
+export const getMiningData = () => cached('mining', loadMiningData);
+async function loadMiningData() {
   const blockCount = await RPCClient.getblockcount();
   const currentBlockHash = await RPCClient.getblockhash(blockCount);
   const currentBlock = await RPCClient.getblock(currentBlockHash);
@@ -293,7 +297,8 @@ function convertHtoEH(hashRateH: number): number {
 //
 // Mempool section
 //
-export async function getMempoolData() {
+export const getMempoolData = () => cached('mempool', loadMempoolData);
+async function loadMempoolData() {
   const mempoolInfo = await RPCClient.getmempoolinfo();
 
   const mempoolSizeBytes = mempoolInfo.bytes;
@@ -303,10 +308,9 @@ export async function getMempoolData() {
   // Estimate average block weight from recent blocks
   let totalBlockWeight = 0;
   const numberOfBlocksToCheck = 10; // Check last 10 blocks
+  const blockCount = await RPCClient.getblockcount();
   for (let i = 1; i <= numberOfBlocksToCheck; i++) {
-    const blockHash = await RPCClient.getblockhash(
-      (await RPCClient.getblockcount()) - i
-    );
+    const blockHash = await RPCClient.getblockhash(blockCount - i);
     const block = await RPCClient.getblock(blockHash);
     totalBlockWeight += block.weight;
   }
@@ -333,7 +337,8 @@ function toMempool(mempool: MempoolInfo, estimatedBlocks: number) {
 const maxAdjustmentFactor = 4;
 const blocksPerRetarget = 2016;
 const secondsPerBlock = 600;
-export async function getDifficultyData() {
+export const getDifficultyData = () => cached('difficulty', loadDifficultyData);
+async function loadDifficultyData() {
   const difficulty = await RPCClient.getdifficulty();
   const blockCount = await RPCClient.getblockcount();
   const currentBlock = await RPCClient.getblock(
@@ -446,7 +451,8 @@ function formatScientificNotation(number: number): string {
 //
 // Next Block section
 //
-export async function getNextBlockData() {
+export const getNextBlockData = () => cached('nextblock', loadNextBlockData);
+async function loadNextBlockData() {
   const blockTemplate = await RPCClient.getblocktemplate([
     'segwit',
     'csv',
@@ -497,7 +503,9 @@ function convertSatoshisToBTC(sats: number): number {
 // Latest Blocks section
 //
 const MAX_BLOCK_WEIGHT = 4000000;
-export async function getLatestBlocksData() {
+export const getLatestBlocksData = () =>
+  cached('latestblocks', loadLatestBlocksData);
+async function loadLatestBlocksData() {
   const blocksToGet = 7;
   let height = await RPCClient.getblockcount();
   const blocks = [];
