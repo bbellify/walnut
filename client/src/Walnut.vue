@@ -5,7 +5,7 @@
   <div v-else>
     <div class="title-and-nav">
       <h1>{{ title }}</h1>
-      <DesktopNav />
+      <!-- <DesktopNav /> -->
     </div>
     <RouterView />
   </div>
@@ -15,7 +15,7 @@
 import { computed, defineComponent, onMounted, ref, type Ref } from "vue"
 import { RouterView, useRoute } from "vue-router"
 import WalnutSvg, { WalnutSvgSizes } from "./components/shared/WalnutSvg.vue"
-import DesktopNav from "./components/nav/DesktopNav.vue"
+// import DesktopNav from "./components/nav/DesktopNav.vue"
 import Case from "case"
 import { type ApiResponse } from "./config/api"
 import dashboardApi from "./api/dashboard.api"
@@ -24,8 +24,8 @@ import { state } from "./model/state"
 export default defineComponent({
   components: {
     RouterView,
-    WalnutSvg,
-    DesktopNav
+    WalnutSvg
+    // DesktopNav
   },
   setup() {
     const route = useRoute()

@@ -141,6 +141,13 @@ section {
       font-size: 1.4rem;
       color: var(--text-white);
     }
+    button.ok ion-icon {
+      color: var(--text-update-green);
+    }
+    button.error ion-icon {
+      color: var(--text-error-red);
+      animation: shake 400ms ease-in-out;
+    }
   }
 
   /* all elements inside section need padding so borders work right*/
@@ -222,14 +229,6 @@ button:disabled {
 }
 button.loading ion-icon {
   animation: spin 1s linear infinite;
-}
-
-.title button.ok ion-icon {
-  color: var(--text-update-green);
-}
-.title button.error ion-icon {
-  color: var(--text-error-red);
-  animation: shake 400ms ease-in-out;
 }
 
 @keyframes spin {
