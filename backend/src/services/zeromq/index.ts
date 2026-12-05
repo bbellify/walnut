@@ -23,8 +23,10 @@ export default class BlockSubscriber {
     try {
       this.socket.connect(url);
       console.log('Connected to ZeroMQ endpoint for new block hash');
-      // Subscribe to all messages on this endpoint
-      this.socket.subscribe();
+      // Only new-block notifications. Subscribing to everything would treat
+      // any other topic bitcoind publishes on this endpoint (e.g. hashtx) as
+      // a new block and trigger a full recompute.
+      this.socket.subscribe('hashblock');
       // Listen for messages
       for await (const [, message] of this.socket) {
         // Contain failures to this block. Letting an error escape would exit

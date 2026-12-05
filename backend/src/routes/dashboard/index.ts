@@ -128,13 +128,18 @@ router.get('/status', async (_req: Request, res: Response) => {
 });
 
 setInterval(async () => {
-  SSE.sendUpdate<SystemStatus>({
-    update: {
-      type: 'systemStatus',
-      data: await getSystemStatusData(),
-      timestamp: new Date().toISOString()
-    }
-  });
+  if (!SSE.hasClients()) return;
+  try {
+    SSE.sendUpdate<SystemStatus>({
+      update: {
+        type: 'systemStatus',
+        data: await getSystemStatusData(),
+        timestamp: new Date().toISOString()
+      }
+    });
+  } catch (err) {
+    console.error('System status refresh failed:', err);
+  }
 }, 60000); // 1 min
 
 router.get('/fees', async (req: Request, res: Response) => {

@@ -4,8 +4,6 @@ import { Request, Response } from 'express';
 // proxies, Brave's background-tab throttler) from timing out an idle stream,
 // and gives the client watchdog something to observe.
 const HEARTBEAT_INTERVAL_MS = 15000;
-// Tells the browser how long to wait before its native reconnect attempt.
-const CLIENT_RETRY_MS = 3000;
 
 class SSEManager {
   private clients: { [id: string]: Response } = {};
@@ -28,7 +26,6 @@ class SSEManager {
     // Push the headers out now so the browser registers the open connection.
     res.flushHeaders();
 
-    res.write(`retry: ${CLIENT_RETRY_MS}\n\n`);
     res.write(`data: ${JSON.stringify({ status: 'Connected' })}\n\n`);
 
     const clientId = this.clientIdCounter++;

@@ -117,11 +117,22 @@ class SSEService {
     }
   }
 
+  // Returns an unsubscribe function; call it on unmount so listeners don't
+  // pile up each time the view is re-entered.
   subscribe(eventType: string, callback: (data: any) => void) {
     if (!this.listeners.has(eventType)) {
       this.listeners.set(eventType, [])
     }
     this.listeners.get(eventType)?.push(callback)
+    return () => {
+      const callbacks = this.listeners.get(eventType)
+      if (callbacks) {
+        this.listeners.set(
+          eventType,
+          callbacks.filter((cb) => cb !== callback)
+        )
+      }
+    }
   }
 
   private notifyListeners(eventType: string, data: any) {

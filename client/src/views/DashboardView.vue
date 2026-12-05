@@ -23,8 +23,7 @@ import {
   type DashboardNextBlock,
   type DashboardSummary,
   type DashboardSystemStatus,
-  type DashboardPrice,
-  type LatestBlock
+  type DashboardPrice
 } from "../model/state"
 import DashboardSection from "../components/dashboard/DashboardSection.vue"
 import {
@@ -70,6 +69,7 @@ export default defineComponent({
     // (and highlights) at most once a minute. Key order sets column order.
     const minuteTick = ref(0)
     let minuteTimer: ReturnType<typeof setInterval> | undefined
+    let unsubscribe: (() => void) | undefined
     const latestBlocks = computed(() => {
       void minuteTick.value // dependency: re-run every minute
       const now = Date.now() / 1000
@@ -83,12 +83,15 @@ export default defineComponent({
       }))
     })
 
-    onUnmounted(() => clearInterval(minuteTimer))
+    onUnmounted(() => {
+      clearInterval(minuteTimer)
+      unsubscribe?.()
+    })
 
     onMounted(() => {
       minuteTimer = setInterval(() => minuteTick.value++, 60000)
 
-      subscribe("update", (update: any) => {
+      unsubscribe = subscribe("update", (update: any) => {
         if (update.update) {
           state.updateDashboard(update.update)
         }
