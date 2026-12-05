@@ -1,7 +1,6 @@
 import fetch from 'node-fetch';
 import dotenv from 'dotenv';
 import RPCClient from '../../services/rpc';
-import { cached } from '../../util';
 import { Transaction } from 'bitcoinjs-lib';
 import { cpuTemperature, mem, currentLoad, time } from 'systeminformation';
 
@@ -20,9 +19,7 @@ dotenv.config();
 //
 // Summary section
 //
-export const getSummaryData = (fresh = false) =>
-  cached('summary', loadSummaryData, fresh);
-async function loadSummaryData() {
+export async function loadSummaryData() {
   const blockchainInfo = await RPCClient.getblockchaininfo();
   const networkInfo = await RPCClient.getnetworkinfo();
   return toSummary(blockchainInfo, networkInfo);
@@ -61,33 +58,18 @@ const localeOptions: Intl.DateTimeFormatOptions = {
   day: 'numeric'
 };
 
-// Last successful CoinGecko result. Only the 10-minute timer and manual
-// refreshes (fresh = true) call the API; page loads and SSE reconnects reuse
-// this, and a failed fetch keeps the previous price instead of blanking it.
-let lastPrice: CGPriceData | null = null;
-
-export async function getPriceData(fresh = false) {
-  if (fresh || !lastPrice) {
-    lastPrice = (await fetchPriceData()) ?? lastPrice;
+// Throws on failure (network error, rate limit, unexpected response) so the
+// dashboard service logs it once, retries, and keeps showing the last price.
+export async function loadPriceData(): Promise<CGPriceData> {
+  const res = await fetch(COIN_GECKO_API_URL, {
+    ...options,
+    signal: AbortSignal.timeout(15000)
+  });
+  const response = (await res.json()) as { market_data?: CGMarketData };
+  if (!response.market_data) {
+    throw new Error(`CoinGecko returned no market data (HTTP ${res.status})`);
   }
-  return lastPrice;
-}
-
-async function fetchPriceData(): Promise<CGPriceData | null> {
-  return fetch(COIN_GECKO_API_URL, options)
-    .then(async (res) => {
-      const response = (await res.json()) as { market_data: CGMarketData };
-      const marketData = response.market_data;
-      if (marketData) {
-        const priceData = toPriceData(marketData);
-        return priceData;
-      }
-      return null;
-    })
-    .catch((err) => {
-      console.error(err);
-      return null;
-    });
+  return toPriceData(response.market_data);
 }
 
 function toPriceData(data: CGMarketData): CGPriceData {
@@ -193,8 +175,7 @@ export function celciusToFahrenheit(c: number): number {
 //
 // Fees section
 //
-export const getFeeData = (fresh = false) => cached('fees', loadFeeData, fresh);
-async function loadFeeData() {
+export async function loadFeeData() {
   const { feerate: immediate } = await RPCClient.estimatesmartfee(1);
   const { feerate: hour } = await RPCClient.estimatesmartfee(6);
   const { feerate: day } = await RPCClient.estimatesmartfee(144);
@@ -220,9 +201,7 @@ function convertToSatPerByte(feeRateInBTCPerKB: number) {
 //
 // Mining section
 //
-export const getMiningData = (fresh = false) =>
-  cached('mining', loadMiningData, fresh);
-async function loadMiningData() {
+export async function loadMiningData() {
   const blockCount = await RPCClient.getblockcount();
   const currentBlockHash = await RPCClient.getblockhash(blockCount);
   const currentBlock = await RPCClient.getblock(currentBlockHash);
@@ -311,31 +290,41 @@ function convertHtoEH(hashRateH: number): number {
 //
 // Mempool section
 //
-export const getMempoolData = (fresh = false) =>
-  cached('mempool', loadMempoolData, fresh);
-async function loadMempoolData() {
+export async function loadMempoolData() {
   const mempoolInfo = await RPCClient.getmempoolinfo();
 
   const mempoolSizeBytes = mempoolInfo.bytes;
   // Convert bytes to weight units (WU), this is a rough estimation
   const effectiveMempoolWeight = mempoolSizeBytes * 4;
 
-  // Estimate average block weight from recent blocks
-  let totalBlockWeight = 0;
-  const numberOfBlocksToCheck = 10; // Check last 10 blocks
-  const blockCount = await RPCClient.getblockcount();
-  for (let i = 1; i <= numberOfBlocksToCheck; i++) {
-    const blockHash = await RPCClient.getblockhash(blockCount - i);
-    const block = await RPCClient.getblock(blockHash);
-    totalBlockWeight += block.weight;
-  }
-  const averageBlockWeight = totalBlockWeight / numberOfBlocksToCheck;
+  const averageBlockWeight = await getAverageBlockWeight();
 
   // Calculate how many blocks are needed
   const estimatedBlocks = Math.ceil(
     effectiveMempoolWeight / averageBlockWeight
   );
   return toMempool(mempoolInfo, estimatedBlocks);
+}
+
+// Average weight of the 10 blocks before the tip. It only changes when a new
+// block arrives, so it's computed once per tip and reused by every mempool
+// refresh in between. Keyed by tip hash, so a same-height reorg recomputes too.
+const numberOfBlocksToCheck = 10;
+let averageWeightForTip: { tip: string; weight: number } | null = null;
+
+async function getAverageBlockWeight(): Promise<number> {
+  const tip = await RPCClient.getbestblockhash();
+  if (averageWeightForTip?.tip === tip) return averageWeightForTip.weight;
+
+  const { height } = await RPCClient.getblock(tip);
+  let totalBlockWeight = 0;
+  for (let i = 1; i <= numberOfBlocksToCheck; i++) {
+    const blockHash = await RPCClient.getblockhash(height - i);
+    totalBlockWeight += (await RPCClient.getblock(blockHash)).weight;
+  }
+  const weight = totalBlockWeight / numberOfBlocksToCheck;
+  averageWeightForTip = { tip, weight };
+  return weight;
 }
 
 function toMempool(mempool: MempoolInfo, estimatedBlocks: number) {
@@ -352,9 +341,7 @@ function toMempool(mempool: MempoolInfo, estimatedBlocks: number) {
 const maxAdjustmentFactor = 4;
 const blocksPerRetarget = 2016;
 const secondsPerBlock = 600;
-export const getDifficultyData = (fresh = false) =>
-  cached('difficulty', loadDifficultyData, fresh);
-async function loadDifficultyData() {
+export async function loadDifficultyData() {
   const difficulty = await RPCClient.getdifficulty();
   const blockCount = await RPCClient.getblockcount();
   const currentBlock = await RPCClient.getblock(
@@ -467,9 +454,7 @@ function formatScientificNotation(number: number): string {
 //
 // Next Block section
 //
-export const getNextBlockData = (fresh = false) =>
-  cached('nextblock', loadNextBlockData, fresh);
-async function loadNextBlockData() {
+export async function loadNextBlockData() {
   const blockTemplate = await RPCClient.getblocktemplate([
     'segwit',
     'csv',
@@ -520,9 +505,7 @@ function convertSatoshisToBTC(sats: number): number {
 // Latest Blocks section
 //
 const MAX_BLOCK_WEIGHT = 4000000;
-export const getLatestBlocksData = (fresh = false) =>
-  cached('latestblocks', loadLatestBlocksData, fresh);
-async function loadLatestBlocksData() {
+export async function loadLatestBlocksData() {
   const blocksToGet = 7;
   let height = await RPCClient.getblockcount();
   const blocks = [];

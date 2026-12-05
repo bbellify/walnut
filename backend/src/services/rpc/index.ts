@@ -29,6 +29,7 @@ const RPC_TIMEOUT_MS = 15000;
 
 class RPCClient {
   private url: string;
+  private cookiePath: string;
   private cookie: string;
   private blockCache = new Map<string, Promise<Block>>();
 
@@ -38,24 +39,25 @@ class RPCClient {
     cookiePath: string
   ) {
     this.url = `http://${host}:${port}`;
-    this.cookie = this.readCookie(cookiePath);
+    this.cookiePath = cookiePath;
+    this.cookie = this.readCookie();
   }
 
-  private readCookie(cookiePath: string): string {
+  // bitcoind writes a new cookie every time it starts, so it is re-read on
+  // any auth failure. A missing file (bitcoind not up yet, e.g. during a
+  // reboot) yields an empty cookie instead of crashing; calls fail and are
+  // retried by the dashboard service until bitcoind is ready.
+  private readCookie(): string {
     try {
-      return fs.readFileSync(cookiePath).toString('base64');
+      return fs.readFileSync(this.cookiePath).toString('base64');
     } catch (error) {
-      throw new Error(
-        `Failed to read cookie file: ${(error as Error).message}`
-      );
+      console.error(`Cannot read bitcoind cookie: ${(error as Error).message}`);
+      return '';
     }
   }
 
-  private async makeRequest<T>(
-    method: string,
-    params: unknown[] = []
-  ): Promise<T> {
-    const response = await fetch(this.url, {
+  private post(method: string, params: unknown[]) {
+    return fetch(this.url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -69,9 +71,24 @@ class RPCClient {
       }),
       signal: AbortSignal.timeout(RPC_TIMEOUT_MS)
     });
+  }
+
+  private async makeRequest<T>(
+    method: string,
+    params: unknown[] = []
+  ): Promise<T> {
+    let response = await this.post(method, params);
+    if (response.status === 401) {
+      await response.text().catch(() => '');
+      this.cookie = this.readCookie();
+      response = await this.post(method, params);
+    }
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      // Body carries bitcoind's reason, e.g. "Work queue depth exceeded" (503)
+      // or a -28 "Loading block index" error while it warms up (500).
+      const body = await response.text().catch(() => '');
+      throw new Error(`HTTP ${response.status}: ${body.slice(0, 200)}`);
     }
 
     const json = (await response.json()) as RPCResponse<T>;
@@ -99,6 +116,10 @@ class RPCClient {
 
   public async getblockcount(): Promise<BlockCount> {
     return this.makeRequest('getblockcount');
+  }
+
+  public async getbestblockhash(): Promise<BlockHash> {
+    return this.makeRequest('getbestblockhash');
   }
 
   public async getblockhash(height: number): Promise<BlockHash> {

@@ -4,6 +4,7 @@ import cors from 'cors';
 import path from 'path';
 import dashboardRouter from './routes/dashboard';
 import BlockSubscriber from './services/zeromq';
+import { startDashboard } from './services/dashboard';
 
 dotenv.config();
 const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3000;
@@ -20,6 +21,8 @@ server.use(
   })
 );
 
+// Load all dashboard data into memory and keep it current from here on.
+startDashboard();
 new BlockSubscriber(ZMQ_HASH_BLOCK_URL);
 
 server.use(express.static(path.join(__dirname, '../../client/dist')));
