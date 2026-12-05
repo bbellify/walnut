@@ -223,10 +223,11 @@ button:disabled {
 button.loading ion-icon {
   animation: spin 1s linear infinite;
 }
-button.ok ion-icon {
+
+.title button.ok ion-icon {
   color: var(--text-update-green);
 }
-button.error ion-icon {
+.title button.error ion-icon {
   color: var(--text-error-red);
   animation: shake 400ms ease-in-out;
 }
