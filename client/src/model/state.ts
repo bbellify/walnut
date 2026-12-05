@@ -71,17 +71,31 @@ export interface DashboardNextBlock {
   medianFee: string
 }
 
+// Field order matters: DashboardSection derives the table headers from the
+// keys of the first block and renders cells via Object.entries(row), so this
+// must match the key order returned by the backend's toLatestBlocksData().
 export interface LatestBlock {
   height: string
   time: string
   age: string
   ttm: string
-  miner: string
   txs: string
-  volume: string
-  feeRates: string
-  fees: string
   full: string
+}
+
+// The backend returns this many blocks (it fetches 7 and drops the last one,
+// which is only needed to compute the 6th block's time-to-mine).
+const LATEST_BLOCKS_COUNT = 6
+
+function emptyLatestBlock(): LatestBlock {
+  return {
+    height: "",
+    time: "",
+    age: "",
+    ttm: "",
+    txs: "",
+    full: ""
+  }
 }
 
 export interface GlobalState {
@@ -152,81 +166,9 @@ export class State {
           totalFees: "",
           medianFee: ""
         },
-        // not sure I really want these empty blocks here
-        [DashboardTypes.Latestblocks]: [
-          {
-            height: "",
-            time: "",
-            age: "",
-            ttm: "",
-            miner: "",
-            txs: "",
-            volume: "",
-            feeRates: "",
-            fees: "",
-            full: ""
-          },
-          {
-            height: "",
-            time: "",
-            age: "",
-            ttm: "",
-            miner: "",
-            txs: "",
-            volume: "",
-            feeRates: "",
-            fees: "",
-            full: ""
-          },
-          {
-            height: "",
-            time: "",
-            age: "",
-            ttm: "",
-            miner: "",
-            txs: "",
-            volume: "",
-            feeRates: "",
-            fees: "",
-            full: ""
-          },
-          {
-            height: "",
-            time: "",
-            age: "",
-            ttm: "",
-            miner: "",
-            txs: "",
-            volume: "",
-            feeRates: "",
-            fees: "",
-            full: ""
-          },
-          {
-            height: "",
-            time: "",
-            age: "",
-            ttm: "",
-            miner: "",
-            txs: "",
-            volume: "",
-            feeRates: "",
-            fees: "",
-            full: ""
-          },
-          {
-            height: "",
-            time: "",
-            age: "",
-            ttm: "",
-            miner: "",
-            txs: "",
-            volume: "",
-            feeRates: "",
-            fees: "",
-            full: ""
-          }
-        ]
+        // Placeholder rows are load-bearing: DashboardSection reads the table
+        // headers from the first row once, at setup, before any data arrives.
+        [DashboardTypes.Latestblocks]: Array.from({ length: LATEST_BLOCKS_COUNT }, emptyLatestBlock)
       }
     }
   }

@@ -29,7 +29,7 @@ export default class ApiService {
   constructor() {
     const config = {
       baseURL: API_URL ?? "",
-      timeout: 10000,
+      timeout: 20000,
       headers: {
         "Content-Type": "application/json"
       }
