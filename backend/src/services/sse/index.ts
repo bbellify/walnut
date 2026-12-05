@@ -51,6 +51,10 @@ class SSEManager {
     }
   }
 
+  public hasClients(): boolean {
+    return Object.keys(this.clients).length > 0;
+  }
+
   public sendUpdateToClient<T>(clientId: string, data: SSEUpdate<T>) {
     this.writeToClient(clientId, `data: ${JSON.stringify(data)}\n\n`);
   }

@@ -27,7 +27,13 @@ export default class BlockSubscriber {
       this.socket.subscribe();
       // Listen for messages
       for await (const [, message] of this.socket) {
-        await this.handleNewBlock(message);
+        // Contain failures to this block. Letting an error escape would exit
+        // the loop and silently stop all future block updates.
+        try {
+          await this.handleNewBlock(message);
+        } catch (error) {
+          console.error('Failed to handle new block:', error);
+        }
       }
     } catch (error) {
       console.error('Failed to connect or subscribe:', error);

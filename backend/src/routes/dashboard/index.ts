@@ -194,6 +194,24 @@ router.get('/mempool', async (req: Request, res: Response) => {
   }
 });
 
+// Mempool changes continuously between blocks, so refresh it every minute
+// while a dashboard is open. Errors are contained so a failed RPC call can't
+// crash the process; the next tick simply tries again.
+setInterval(async () => {
+  if (!SSE.hasClients()) return;
+  try {
+    SSE.sendUpdate({
+      update: {
+        type: 'mempool',
+        data: await getMempoolData(true),
+        timestamp: new Date().toISOString()
+      }
+    });
+  } catch (err) {
+    console.error('Mempool refresh failed:', err);
+  }
+}, 60000); // 1 min
+
 router.get('/difficulty', async (req: Request, res: Response) => {
   try {
     const difficultyData = await getDifficultyData(isFresh(req));
