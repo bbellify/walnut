@@ -12,6 +12,7 @@
   --text-white: rgba(255, 255, 255, 0.87);
   --text-gray: rgba(235, 235, 235, 0.6);
   --text-update-green: #5ba352;
+  --text-error-red: #d05c5c;
   --section-border-gray: rgba(84, 84, 84, 0.48);
   --section-border-green: #4c8844;
 }

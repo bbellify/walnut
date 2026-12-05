@@ -2,8 +2,13 @@
   <section :class="{ columns: !$props.tableData }">
     <div class="title">
       <h1>{{ $props.name }}</h1>
-      <button v-if="$props.url" @click="handleRefresh($props.url)" :class="{ refresh: refresh }">
-        <ion-icon name="refresh" />
+      <button
+        v-if="$props.url"
+        @click="handleRefresh($props.url)"
+        :class="refreshState"
+        :disabled="refreshState === 'loading'"
+      >
+        <ion-icon :name="REFRESH_ICONS[refreshState]" />
       </button>
     </div>
     <div v-if="$props.data" class="data">
@@ -40,6 +45,18 @@ import Case from "case"
 import dashboardApi, { DASHBOARD } from "../../api/dashboard.api"
 import { state } from "../../model/state"
 
+// Reload button feedback, separate from the green highlight (which only means
+// "this value changed"): spinning while the request runs, then a checkmark on
+// success or a red alert on failure, before returning to the refresh icon.
+type RefreshState = "idle" | "loading" | "ok" | "error"
+const REFRESH_ICONS: Record<RefreshState, string> = {
+  idle: "refresh",
+  loading: "refresh",
+  ok: "checkmark",
+  error: "alert-circle"
+}
+const SHOW_RESULT_MS: Record<"ok" | "error", number> = { ok: 1500, error: 3000 }
+
 export type DashboardSectionData = {}
 export type DashboardSectionTableData = {}[]
 
@@ -51,28 +68,34 @@ export default defineComponent({
     tableData: { type: Array as PropType<DashboardSectionTableData>, required: false }
   },
   setup(props) {
-    const refresh: Ref<boolean> = ref(false)
+    const refreshState: Ref<RefreshState> = ref("idle")
+    let resetTimer: ReturnType<typeof setTimeout> | undefined
 
-    function handleRefresh(url: string) {
-      refresh.value = true
-      setTimeout(() => {
-        refresh.value = false
-      }, 500)
+    function showResult(result: "ok" | "error") {
+      refreshState.value = result
+      clearTimeout(resetTimer)
+      resetTimer = setTimeout(() => (refreshState.value = "idle"), SHOW_RESULT_MS[result])
+    }
 
-      // fresh: bypass the server cache so a manual refresh always refetches
-      dashboardApi.value.get(DASHBOARD + url, { fresh: true }).then((res) => {
-        if (res.status === 200) {
-          state.updateDashboard(res)
-        } else {
-          // need a little jiggle animation for failed request
-          // need a catch here?
-          console.log(`${res.type} request failed, error: ${res?.errors}`)
-        }
-      })
+    async function handleRefresh(url: string) {
+      if (refreshState.value === "loading") return
+      refreshState.value = "loading"
+      try {
+        // fresh: bypass the server's memory so a manual refresh always refetches
+        const res = await dashboardApi.value.get(DASHBOARD + url, { fresh: true })
+        if (res.status !== 200) throw new Error(`status ${res.status}`)
+        state.updateDashboard(res)
+        showResult("ok")
+      } catch (err) {
+        // Network error, timeout, or backend error: keep the current values.
+        console.error(`${url} refresh failed:`, err)
+        showResult("error")
+      }
     }
     return {
       Case,
-      refresh,
+      refreshState,
+      REFRESH_ICONS,
       handleRefresh,
       headers: ref(props.tableData ? Object.keys(props.tableData[0]) : undefined)
     }
@@ -194,16 +217,35 @@ section {
   }
 }
 
-.refresh {
-  animation: rotateOnce 500ms linear forwards;
+button:disabled {
+  cursor: default;
+}
+button.loading ion-icon {
+  animation: spin 1s linear infinite;
+}
+button.ok ion-icon {
+  color: var(--text-update-green);
+}
+button.error ion-icon {
+  color: var(--text-error-red);
+  animation: shake 400ms ease-in-out;
 }
 
-@keyframes rotateOnce {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
+@keyframes spin {
+  to {
     transform: rotate(360deg);
+  }
+}
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
   }
 }
 .highlight {
