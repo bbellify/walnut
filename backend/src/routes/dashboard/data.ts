@@ -535,7 +535,6 @@ async function loadLatestBlocksData() {
 }
 
 function toLatestBlocksData(blocks: Block[]) {
-  const now = new Date().getTime() / 1000;
   return blocks.map((blk, i) => {
     // blk.tx.forEach((t) => {
     // getrawtransaction on every one? yikes
@@ -543,10 +542,6 @@ function toLatestBlocksData(blocks: Block[]) {
     // tx.outs.forEach((o) => (totalOut += o.value));
     // });
     const nextBlockTime = blocks[i + 1]?.time;
-    // Block timestamps are miner-set and can be slightly ahead of the
-    // server clock, which would make (now - blk.time) negative. secondsToTime
-    // mishandles negatives (e.g. -300 -> "23h55m"), so clamp the age to >= 0.
-    const age = secondsToTime(Math.max(0, now - blk.time));
     let ttm;
     if (nextBlockTime) {
       ttm = secondsToHoursMinutesSeconds(blk.time - nextBlockTime);
@@ -554,8 +549,9 @@ function toLatestBlocksData(blocks: Block[]) {
 
     return {
       height: blk.height,
-      time: new Date(blk.time * 1000).toLocaleTimeString(),
-      age: age,
+      // Unix seconds. The client formats time and age from this, in the
+      // browser's timezone, and keeps age current while the tab is open.
+      timestamp: blk.time,
       ttm: ttm,
       txs: blk.nTx.toLocaleString(),
       full: ((blk.weight / MAX_BLOCK_WEIGHT) * 100).toFixed(2) + '%'

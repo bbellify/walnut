@@ -13,7 +13,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, onMounted, computed, type Ref } from "vue"
+import { defineComponent, onMounted, onUnmounted, computed, ref, type Ref } from "vue"
 import {
   state,
   type DashboardDifficulty,
@@ -41,6 +41,13 @@ import {
 } from "../api/dashboard.api"
 import { useDashboardSSE } from "../api/sse"
 
+// Under a minute: seconds ("22s"); otherwise whole minutes ("41m"). Miner
+// timestamps can be slightly ahead of this clock, so never go negative.
+function formatAge(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`
+}
+
 export default defineComponent({
   components: {
     DashboardSection
@@ -57,9 +64,30 @@ export default defineComponent({
     const mempool: Ref<DashboardMempool> = computed(() => state.state.dashboard.mempool)
     const fees: Ref<DashboardFees> = computed(() => state.state.dashboard.fees)
     const nextBlock: Ref<DashboardNextBlock> = computed(() => state.state.dashboard.nextblock)
-    const latestBlocks: Ref<LatestBlock[]> = computed(() => state.state.dashboard.latestblocks)
+    // Time and age are derived here from each block's timestamp so age stays
+    // current in a long-open tab. Recomputed when blocks arrive (against the
+    // real current time) and on a one-minute tick, so each age cell changes
+    // (and highlights) at most once a minute. Key order sets column order.
+    const minuteTick = ref(0)
+    let minuteTimer: ReturnType<typeof setInterval> | undefined
+    const latestBlocks = computed(() => {
+      void minuteTick.value // dependency: re-run every minute
+      const now = Date.now() / 1000
+      return state.state.dashboard.latestblocks.map(({ height, timestamp, ttm, txs, full }) => ({
+        height,
+        time: timestamp ? new Date(timestamp * 1000).toLocaleTimeString() : "",
+        age: timestamp ? formatAge(now - timestamp) : "",
+        ttm,
+        txs,
+        full
+      }))
+    })
+
+    onUnmounted(() => clearInterval(minuteTimer))
 
     onMounted(() => {
+      minuteTimer = setInterval(() => minuteTick.value++, 60000)
+
       subscribe("update", (update: any) => {
         if (update.update) {
           state.updateDashboard(update.update)

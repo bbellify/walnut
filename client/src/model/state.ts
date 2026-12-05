@@ -71,13 +71,11 @@ export interface DashboardNextBlock {
   medianFee: string
 }
 
-// Field order matters: DashboardSection derives the table headers from the
-// keys of the first block and renders cells via Object.entries(row), so this
-// must match the key order returned by the backend's toLatestBlocksData().
+// Raw block as returned by the backend's toLatestBlocksData(). DashboardView
+// turns `timestamp` into the displayed time and age columns.
 export interface LatestBlock {
   height: string
-  time: string
-  age: string
+  timestamp: number // Unix seconds; 0 = placeholder row
   ttm: string
   txs: string
   full: string
@@ -90,8 +88,7 @@ const LATEST_BLOCKS_COUNT = 6
 function emptyLatestBlock(): LatestBlock {
   return {
     height: "",
-    time: "",
-    age: "",
+    timestamp: 0,
     ttm: "",
     txs: "",
     full: ""
